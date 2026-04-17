@@ -87,16 +87,20 @@ class Eagle3_VLForConditionalGeneration(Eagle3_VLPreTrainedModel, GenerationMixi
         self.mlp_checkpoint = config.mlp_checkpoint
 
         logger.info(f'mlp_checkpoint: {self.mlp_checkpoint}')
+        attn_impl = getattr(config, "_attn_implementation", None) or "eager"
+        if hasattr(config, "vision_config"):
+            setattr(config.vision_config, "_attn_implementation", attn_impl)
+        if hasattr(config, "text_config"):
+            setattr(config.text_config, "_attn_implementation", attn_impl)
+
         if vision_model is not None:
             self.vision_model = vision_model
         else:
             if config.vision_config.model_type == 'intern_vit_6b':
                 self.vision_model = InternVisionModel(config.vision_config)
             elif config.vision_config.model_type == 'siglip_vision_model':
-                config.vision_config._attn_implementation = 'flash_attention_2'
                 self.vision_model = SiglipVisionModel(config.vision_config)
             elif config.vision_config.model_type == 'siglip2_vision_model':
-                config.vision_config._attn_implementation = 'flash_attention_2'
                 self.vision_model = Siglip2VisionModel(config.vision_config)
             elif config.vision_config.model_type == 'radio':
                 self.vision_model = RADIOModel(config.vision_config)
@@ -109,10 +113,8 @@ class Eagle3_VLForConditionalGeneration(Eagle3_VLPreTrainedModel, GenerationMixi
             elif config.text_config.architectures[0] == 'Phi3ForCausalLM':
                 self.language_model = Phi3ForCausalLM(config.text_config)
             elif config.text_config.architectures[0] == 'Qwen2ForCausalLM':
-                assert config.text_config._attn_implementation == 'flash_attention_2', f"Qwen2 must use flash_attention_2 but got {config.text_config._attn_implementation}"
                 self.language_model = Qwen2ForCausalLM(config.text_config)
             elif config.text_config.architectures[0] == 'Qwen3ForCausalLM':
-                assert config.text_config._attn_implementation == 'flash_attention_2', f"Qwen3 must use flash_attention_2 but got {config.text_config._attn_implementation}"
                 self.language_model = Qwen3ForCausalLM(config.text_config)
             else:
                 raise NotImplementedError(f'{config.text_config.architectures[0]} is not implemented.')
@@ -412,4 +414,3 @@ class Eagle3_VLForConditionalGeneration(Eagle3_VLPreTrainedModel, GenerationMixi
     # Copied from transformers.models.llava_next.modeling_llava_next.LlavaNextForConditionalGeneration.get_decoder
     def get_decoder(self):
         return self.language_model.get_decoder()
-

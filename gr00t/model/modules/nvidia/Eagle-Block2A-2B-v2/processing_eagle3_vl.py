@@ -41,7 +41,11 @@ import numpy as np
 
 from transformers.feature_extraction_utils import BatchFeature
 from transformers.image_processing_utils import select_best_resolution
-from transformers.image_utils import ImageInput, VideoInput, get_image_size, to_numpy_array
+from transformers.image_utils import ImageInput, get_image_size, to_numpy_array
+try:
+    from transformers.image_utils import VideoInput
+except ImportError:
+    VideoInput = Any
 from transformers.processing_utils import ProcessingKwargs, ProcessorMixin, Unpack
 from transformers.tokenization_utils_base import PreTokenizedInput, TextInput
 from transformers.utils import logging
@@ -894,7 +898,10 @@ class Eagle3_VLProcessor(ProcessorMixin):
             if hasattr(processor, key):
                 setattr(processor, key, kwargs.pop(key))
 
-        kwargs.update(unused_kwargs)
+        if isinstance(unused_kwargs, dict):
+            kwargs.update(unused_kwargs)
+        elif unused_kwargs:
+            logger.warning(f"Ignoring non-dict unused_kwargs from validate_init_kwargs: {type(unused_kwargs)}")
         logger.info(f"Processor {processor}")
         if return_unused_kwargs:
             return processor, kwargs

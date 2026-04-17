@@ -5,18 +5,24 @@
 # --------------------------------------------------------
 
 # copy from https://github.com/huggingface/transformers/blob/main/src/transformers/models/llava_onevision/image_processing_llava_onevision_fast.py
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 
 from transformers.image_processing_utils import BatchFeature, get_patch_output_size, select_best_resolution
 from transformers.image_processing_utils_fast import (
-    BASE_IMAGE_PROCESSOR_FAST_DOCSTRING,
-    BASE_IMAGE_PROCESSOR_FAST_DOCSTRING_PREPROCESS,
     BaseImageProcessorFast,
     DefaultFastImageProcessorKwargs,
     divide_to_patches,
     group_images_by_shape,
     reorder_images,
 )
+try:
+    from transformers.image_processing_utils_fast import (
+        BASE_IMAGE_PROCESSOR_FAST_DOCSTRING,
+        BASE_IMAGE_PROCESSOR_FAST_DOCSTRING_PREPROCESS,
+    )
+except ImportError:
+    BASE_IMAGE_PROCESSOR_FAST_DOCSTRING = ""
+    BASE_IMAGE_PROCESSOR_FAST_DOCSTRING_PREPROCESS = ""
 from transformers.image_utils import (
     OPENAI_CLIP_MEAN,
     OPENAI_CLIP_STD,
@@ -24,14 +30,16 @@ from transformers.image_utils import (
     IMAGENET_STANDARD_STD, # 0.5, 0.5, 0.5
     ChannelDimension,
     ImageInput,
-    VideoInput,
     PILImageResampling,
     SizeDict,
     get_image_size,
     make_flat_list_of_images,
-    make_batched_videos,
     validate_kwargs
 )
+try:
+    from transformers.image_utils import VideoInput
+except ImportError:
+    VideoInput = Any
 from transformers.processing_utils import Unpack
 from transformers.utils import TensorType, add_start_docstrings, is_torch_available, is_torchvision_v2_available
 
@@ -125,6 +133,7 @@ class Eagle3_VLImageProcessorFast(BaseImageProcessorFast):
     def _prepare_images_structure(
         self,
         images: ImageInput,
+        expected_ndims: int = 3,
     ) -> ImageInput:
         """
         Prepare the images structure for processing.
@@ -153,13 +162,16 @@ class Eagle3_VLImageProcessorFast(BaseImageProcessorFast):
         image_std: Optional[Union[float, List[float]]],
         do_pad: bool,
         return_tensors: Optional[Union[str, TensorType]],
+        **kwargs,
     ) -> BatchFeature:
 
         image_sizes = [get_image_size(image, channel_dim=ChannelDimension.FIRST) for image in images]
 
         # Group images by size for further processing
         # Needed in case do_resize is False, or resize returns images with different sizes
-        grouped_images, grouped_images_index = group_images_by_shape(images)
+        grouped_images, grouped_images_index = group_images_by_shape(
+            images, disable_grouping=bool(kwargs.get("disable_grouping", False))
+        )
         processed_images_grouped = {}
         for shape, stacked_images in grouped_images.items():
             # Fused rescale and normalize
@@ -187,14 +199,17 @@ class Eagle3_VLImageProcessorFast(BaseImageProcessorFast):
         do_convert_rgb = kwargs.pop("do_convert_rgb")
         input_data_format = kwargs.pop("input_data_format")
         device = kwargs.pop("device")
+        prepare_inputs_fn = getattr(self, "_prepare_input_images", None)
+        if prepare_inputs_fn is None:
+            prepare_inputs_fn = self._prepare_image_like_inputs
         # Prepare input images
         if images is not None:
-            images = self._prepare_input_images(
+            images = prepare_inputs_fn(
                 images=images, do_convert_rgb=do_convert_rgb, input_data_format=input_data_format, device=device
             )
 
         if videos is not None:
-            videos = self._prepare_input_images(
+            videos = prepare_inputs_fn(
                 images=videos, do_convert_rgb=do_convert_rgb, input_data_format=input_data_format, device=device
             )
 
@@ -205,14 +220,14 @@ class Eagle3_VLImageProcessorFast(BaseImageProcessorFast):
         self._validate_preprocess_kwargs(**kwargs)
 
         # torch resize uses interpolation instead of resample
-        resample = kwargs.pop("resample")
+        resample = kwargs.pop("resample", self.resample)
         kwargs["interpolation"] = (
             pil_torch_interpolation_mapping[resample] if isinstance(resample, (PILImageResampling, int)) else resample
         )
 
         # Pop kwargs that are not needed in _preprocess
-        kwargs.pop("default_to_square")
-        kwargs.pop("data_format")
+        kwargs.pop("default_to_square", None)
+        kwargs.pop("data_format", None)
         if images is not None:
             return self._preprocess(images, **kwargs)
         elif videos is not None:

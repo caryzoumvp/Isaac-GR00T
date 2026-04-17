@@ -30,6 +30,12 @@ class Eagle3_VLConfig(PretrainedConfig):
             image_token_index=151667,
             **kwargs):
         super().__init__(**kwargs)
+        # transformers compatibility:
+        # some versions do not populate these private attrs on custom configs.
+        if not hasattr(self, "_attn_implementation"):
+            self._attn_implementation = kwargs.get("attn_implementation", None)
+        if not hasattr(self, "_attn_implementation_autoset"):
+            self._attn_implementation_autoset = kwargs.get("_attn_implementation_autoset", False)
 
         if vision_config is None:
             vision_config = {'model_type': 'siglip_vision_model'}
@@ -71,6 +77,9 @@ class Eagle3_VLConfig(PretrainedConfig):
         self.loss_version = loss_version
         self.tie_word_embeddings = self.text_config.tie_word_embeddings
         self.image_token_index = image_token_index
+        self.initializer_range = kwargs.get(
+            "initializer_range", getattr(self.text_config, "initializer_range", 0.02)
+        )
 
     def to_dict(self):
         """
@@ -89,6 +98,6 @@ class Eagle3_VLConfig(PretrainedConfig):
         output['downsample_ratio'] = self.downsample_ratio
         output['template'] = self.template
         output['image_token_index'] = self.image_token_index
-        output['_attn_implementation'] = self._attn_implementation
-        output['_attn_implementation_autoset'] = self._attn_implementation_autoset
+        output['_attn_implementation'] = getattr(self, '_attn_implementation', None)
+        output['_attn_implementation_autoset'] = getattr(self, '_attn_implementation_autoset', False)
         return output
